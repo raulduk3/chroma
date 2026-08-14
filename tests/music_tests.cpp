@@ -697,19 +697,21 @@ void testBlindFlow() {
 
 void testDeterminism() {
   Game a(12345), b(12345);
-  CHECK(a.run.deck.size() == 20 && b.run.deck.size() == 20);
+  CHECK(a.run.deck.size() == 22 && b.run.deck.size() == 22);
   int sharpCards = 0;
   for (const auto& card : a.run.deck)
     if (card.pitchClass == 1 || card.pitchClass == 3 || card.pitchClass == 6 ||
         card.pitchClass == 8 || card.pitchClass == 10)
       ++sharpCards;
   CHECK(sharpCards == 5);  // the five in-between shades, one copy each
-  // The starter deck can build EVERY dealt Order: Red x3, naturals x2.
+  // The distribution follows the color hierarchy and covers every dealt
+  // Order with slack: primaries x3, other naturals x2, sharps x1.
   {
     std::array<int, 12> counts{};
     for (const auto& card : a.run.deck) counts[card.pitchClass]++;
-    CHECK(counts[0] == 3);
-    for (int pc : {2, 4, 5, 7, 9, 11}) CHECK(counts[pc] == 2);
+    for (int pc : {0, 4, 7}) CHECK(counts[pc] == 3);      // Red Yellow Blue
+    for (int pc : {2, 5, 9, 11}) CHECK(counts[pc] == 2);  // other naturals
+    for (int pc : {1, 3, 6, 8, 10}) CHECK(counts[pc] == 1);
   }
   a.startBlind();
   b.startBlind();
@@ -801,7 +803,7 @@ void testFullRunWiring() {
       CHECK(!hasNext);  // Ante 3 Boss Blind cleared: the run is won
     }
   }
-  CHECK(game.run.deck.size() == 20 + 8);  // 8 correct Calibrations
+  CHECK(game.run.deck.size() == 22 + 8);  // 8 correct Calibrations
   CHECK(game.run.usedBossRules.size() == 3);
   CHECK(game.run.usedBossRules[0] != game.run.usedBossRules[1]);
   CHECK(game.run.usedBossRules[1] != game.run.usedBossRules[2]);

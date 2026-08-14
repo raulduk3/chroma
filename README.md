@@ -128,12 +128,15 @@ starts with an empty Rack, a tray of 8 Crystals, 4 Turns, 3 Discards, and a
 freshly shuffled copy of your Deck. The Rack is ignited and scored **once**;
 reach the target or the run ends.
 
-**You start small but sufficient: 20 crystals** — a full Mid octave, a
-second Big copy of the seven rainbow naturals, and one Huge Red keystone.
-That exact shape is the *minimum* that can build every dealt Order (they
-need Red up to three times and other naturals twice), while Twins, most
-Mirrors, and the biggest spans stay locked behind deck growth via
-Calibrations and the Shop.
+**The starting deck follows the color hierarchy: 22 crystals.** The three
+primaries — Red, Yellow, Blue, the home trio — come in **three copies and
+three sizes** (Huge/Big/Mid). The other naturals come in two (Big/Mid).
+The five in-between shades come once, Mid only. That hierarchy is secretly
+the harmonic one, it covers every dealt Order with slack (they need Red ×3
+and naturals ×2 at worst), and the abundant primaries are exactly what the
+scaling endgames feed on: spans, Doubler food, and the first six-crystal
+Dynamo stacks. Sharps, Twins, and the rest arrive through Calibrations and
+the Shop.
 
 The target curve is learn → play → scale, and the Order alone is a floor,
 never the win: Ante 1 asks 40/90/175 (one perfect Bright Trio *exactly*

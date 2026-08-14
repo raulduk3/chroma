@@ -36,18 +36,24 @@ Game::Game(std::uint64_t seed) {
   run.seed = seed;
   run.rng.seed(seed);
   run.patternLevels.fill(1);
-  // The starting deck is small but SUFFICIENT: a full Mid octave, a second
-  // copy of the seven rainbow naturals in Big, and one Huge Red keystone.
-  // That exact shape is the minimum that can build every dealt Order (the
-  // four maps need at worst Red x3 and other naturals x2 - verified
-  // against all four kSongMaps), while Twins, most Mirrors, and big spans
-  // stay locked behind deck growth. Never shrink this without re-checking
-  // Order feasibility color by color.
-  for (int pc = 0; pc < 12; ++pc)
+  // The starting distribution follows the color-theory hierarchy, which is
+  // secretly the harmonic one, and matches Order demand exactly (worst
+  // case across all four maps: Red x3, other naturals x2, sharps x0):
+  //   primaries Red/Yellow/Blue (the home trio)  x3  in Huge/Big/Mid
+  //   the other naturals                         x2  in Big/Mid
+  //   the five in-between shades                 x1  in Mid
+  // 22 crystals. The abundant colors are exactly what the scaling
+  // endgames feed on: duplicate primaries are span pay, Doubler food, and
+  // the first 6-crystal Dynamo stacks. Never shrink this without
+  // re-checking Order feasibility color by color.
+  for (int pc : {0, 4, 7})
+    for (int octave : {2, 3, 4})
+      run.deck.push_back({run.nextCardId++, pc, octave, std::nullopt});
+  for (int pc : {2, 5, 9, 11})
+    for (int octave : {3, 4})
+      run.deck.push_back({run.nextCardId++, pc, octave, std::nullopt});
+  for (int pc : {1, 3, 6, 8, 10})
     run.deck.push_back({run.nextCardId++, pc, 4, std::nullopt});
-  for (int pc : kNaturalPcs)
-    run.deck.push_back({run.nextCardId++, pc, 3, std::nullopt});
-  run.deck.push_back({run.nextCardId++, 0, 2, std::nullopt});
 }
 
 // ---------------------------------------------------------------------------
