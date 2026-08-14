@@ -214,3 +214,12 @@ intact — the "disguise" is a pure presentation layer (`src/theme.*`):
 
 Players finish a run being able to voice seventh chords, hear semitone
 clashes, and follow progressions — without ever seeing a note name.
+
+## Development
+
+See [CLAUDE.md](CLAUDE.md) for the agent contract. Use short-lived
+`feat/<slug>`, `fix/<slug>`, and `tune/<slug>` branches.
+
+Private repo — do not publish.
+
+When added, the remote will be a private GitHub repository.
