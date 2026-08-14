@@ -1,5 +1,8 @@
 ## Unreleased
 
+## v0.3.2
+- fix: DRAW widget header now reads "DRAW n left · deck m" — a ×0 color meant "already drawn", not "not owned", and read as missing sharps
+
 ## v0.3.1
 - tune: starter deck 20 → 22, distributed by the color hierarchy — primaries (Red/Yellow/Blue) ×3 in Huge/Big/Mid, other naturals ×2 in Big/Mid, in-betweens ×1 Mid; covers every Order (worst need Red×3/naturals×2) and seeds spans, Doubler, and Dynamo scaling
 

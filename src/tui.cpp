@@ -2816,10 +2816,16 @@ class App {
     const bool drawWidgetFits = COLS - boardRight_ >= 23;
     if (drawWidgetFits) {
       const int wx = boardRight_ + 4;
+      // "left" matters: a x0 here means already drawn, not never owned.
+      const std::string drawHeadTxt =
+          "DRAW " + std::to_string(blind.drawPile.size()) + " left";
       attron(A_BOLD);
-      mvaddstr(boardTop, wx,
-               ("DRAW " + std::to_string(blind.drawPile.size())).c_str());
+      mvaddstr(boardTop, wx, drawHeadTxt.c_str());
       attroff(A_BOLD);
+      attron(pairAttr(kPairDisabled, A_DIM));
+      mvaddstr(boardTop, wx + static_cast<int>(drawHeadTxt.size()) + 1,
+               ("· deck " + std::to_string(game_->run.deck.size())).c_str());
+      attroff(pairAttr(kPairDisabled, A_DIM));
       for (int pos = 0; pos < 12; ++pos) {
         const int pc = wheelPc(pos);
         const int cnt = drawCounts.count(pc) ? drawCounts[pc] : 0;
