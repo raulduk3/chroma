@@ -309,8 +309,10 @@ long long blindTarget(int ante, BlindType type) {
   //                  QUAD (or find span/polish). The first creative step.
   //   A1 Boss  240 = a full Order is 160: quads, a flow line, or bought
   //                  sockets must make up the rest.
+  //   A1 Boss  175 = a full Order is 160: spans and one grown blend
+  //                  close the gap. Hard but honest with the starter deck.
   static const long long kTargets[3][3] = {
-      {40, 90, 240},     // learn: the Order is the floor, not the win
+      {40, 90, 175},     // learn: the Order is the floor, not the win
       {160, 240, 360},   // play: order + a real build
       {400, 600, 900},   // scale: only scaling engines answer
   };

@@ -36,13 +36,18 @@ Game::Game(std::uint64_t seed) {
   run.seed = seed;
   run.rng.seed(seed);
   run.patternLevels.fill(1);
-  // The starting deck is deliberately tiny: ONE full octave - every Color
-  // once, all the same size. Every recipe is buildable from day one, but
-  // Twins, Mirrors, and span pay are impossible until the deck grows
-  // (Calibrations add other sizes; the Shop sells exact crystals). Deck
-  // growth IS the early game.
+  // The starting deck is small but SUFFICIENT: a full Mid octave, a second
+  // copy of the seven rainbow naturals in Big, and one Huge Red keystone.
+  // That exact shape is the minimum that can build every dealt Order (the
+  // four maps need at worst Red x3 and other naturals x2 - verified
+  // against all four kSongMaps), while Twins, most Mirrors, and big spans
+  // stay locked behind deck growth. Never shrink this without re-checking
+  // Order feasibility color by color.
   for (int pc = 0; pc < 12; ++pc)
+    run.deck.push_back({run.nextCardId++, pc, 4, std::nullopt});
+  for (int pc : kNaturalPcs)
     run.deck.push_back({run.nextCardId++, pc, 3, std::nullopt});
+  run.deck.push_back({run.nextCardId++, 0, 2, std::nullopt});
 }
 
 // ---------------------------------------------------------------------------

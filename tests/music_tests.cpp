@@ -593,7 +593,7 @@ void testBlindFlow() {
   // after that - the booster is a floor, never the win.
   CHECK(blindTarget(1, BlindType::Small) == 40);
   CHECK(blindTarget(1, BlindType::Big) == 90);
-  CHECK(blindTarget(1, BlindType::Boss) == 240);
+  CHECK(blindTarget(1, BlindType::Boss) == 175);
   CHECK(blindTarget(2, BlindType::Small) == 160);
   CHECK(blindTarget(2, BlindType::Big) == 240);
   CHECK(blindTarget(2, BlindType::Boss) == 360);
@@ -697,13 +697,20 @@ void testBlindFlow() {
 
 void testDeterminism() {
   Game a(12345), b(12345);
-  CHECK(a.run.deck.size() == 12 && b.run.deck.size() == 12);
+  CHECK(a.run.deck.size() == 20 && b.run.deck.size() == 20);
   int sharpCards = 0;
   for (const auto& card : a.run.deck)
     if (card.pitchClass == 1 || card.pitchClass == 3 || card.pitchClass == 6 ||
         card.pitchClass == 8 || card.pitchClass == 10)
       ++sharpCards;
-  CHECK(sharpCards == 5);  // all five off-route Colors, one octave
+  CHECK(sharpCards == 5);  // the five in-between shades, one copy each
+  // The starter deck can build EVERY dealt Order: Red x3, naturals x2.
+  {
+    std::array<int, 12> counts{};
+    for (const auto& card : a.run.deck) counts[card.pitchClass]++;
+    CHECK(counts[0] == 3);
+    for (int pc : {2, 4, 5, 7, 9, 11}) CHECK(counts[pc] == 2);
+  }
   a.startBlind();
   b.startBlind();
   CHECK(a.blind.hand.size() == kHandSize);
@@ -794,7 +801,7 @@ void testFullRunWiring() {
       CHECK(!hasNext);  // Ante 3 Boss Blind cleared: the run is won
     }
   }
-  CHECK(game.run.deck.size() == 12 + 8);  // 8 correct Calibrations
+  CHECK(game.run.deck.size() == 20 + 8);  // 8 correct Calibrations
   CHECK(game.run.usedBossRules.size() == 3);
   CHECK(game.run.usedBossRules[0] != game.run.usedBossRules[1]);
   CHECK(game.run.usedBossRules[1] != game.run.usedBossRules[2]);

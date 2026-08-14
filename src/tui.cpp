@@ -1380,7 +1380,8 @@ class App {
           "The bench pays extra for it too - watch the points under the "
           "socket."},
          {"PUZZLE: build the Bright Trio again, but WIDE: Big Red, Mid "
-          "Jade, Small Rust."},
+          "Yellow, Small Blue.",
+          "Exactly those three - nothing spare."},
          1,
          {48, 52, 64, 67, 79},
          {},
@@ -1455,6 +1456,9 @@ class App {
     int selectedCard = 0;
     bool previewed = false, performed = false, complete = false, dinged = false;
     bool sawClash = false, sawSweet = false;
+    bool showWhy = false;
+    Rect whatRect{};
+    std::vector<std::string> whatWhy;
     std::vector<std::string> output;  // lesson 8 receipt
     std::vector<Rect> cardRects, beatRects;
     std::vector<ButtonHit> buttons;
@@ -1472,6 +1476,9 @@ class App {
       previewed = performed = dinged = false;
       sawClash = false;
       sawSweet = false;
+      showWhy = false;
+      whatRect = Rect{};
+      whatWhy.clear();
       complete = L.task == kTaskRead;
     };
 
@@ -1499,11 +1506,14 @@ class App {
       bool was = complete;
       switch (L.task) {
         case kTaskPlaceDeepest: {
-          // The deepest hum in this tray is the lowest crystal.
-          complete = false;
-          for (const auto& c : board)
-            for (int m : c)
-              if (m == 60) complete = true;
+          // The deepest crystal, ALONE: a pile is not an answer.
+          int placedTotal = 0;
+          bool deepestAlone = false;
+          for (const auto& c : board) {
+            placedTotal += static_cast<int>(c.size());
+            if (c.size() == 1 && c[0] == 60) deepestAlone = true;
+          }
+          complete = deepestAlone && placedTotal == 1;
           break;
         }
         case kTaskBuildMirror: {
@@ -1528,45 +1538,53 @@ class App {
           break;
         }
         case kTaskStackTwo: {
-          // The real lesson is the CONTRAST: the page completes only after
-          // the player has heard both a clear mix and a curdle.
+          // The real lesson is the CONTRAST, heard deliberately: only a
+          // socket holding EXACTLY TWO crystals counts as trying a pair.
+          // Dumping the whole tray in teaches nothing and counts nothing.
           for (size_t t = 0; t < board.size(); ++t) {
             auto pcs = columnPcs(t);
-            for (int a : pcs)
-              for (int b : pcs) {
-                if (a >= b) continue;
-                int d = (wheelPos(b) - wheelPos(a) + 12) % 12;
-                d = std::min(d, 12 - d);
-                if (d <= 4) sawSweet = true;
-                if (d >= 5) sawClash = true;
-              }
+            if (board[t].size() != 2 || pcs.size() != 2) continue;
+            int a = *pcs.begin(), b = *std::next(pcs.begin());
+            int d = std::abs(a - b);
+            d = std::min(d, 12 - d);
+            if (d == 1) sawClash = true;
+            else sawSweet = true;
           }
           complete = sawSweet && sawClash;
           break;
         }
         case kTaskMajorChord: {
+          // A CLEAN trio: every crystal in the socket must belong to it.
+          auto a = analyzeBoard(columnsOf());
           complete = false;
-          for (size_t t = 0; t < board.size(); ++t) {
-            auto pcs = columnPcs(t);
-            if (pcs.count(0) && pcs.count(4) && pcs.count(7)) complete = true;
-          }
+          for (size_t t = 0; t < board.size(); ++t)
+            if (a.vertical[t] &&
+                a.vertical[t]->type == PatternType::MajorTriad &&
+                a.vertical[t]->rootPc == 0 &&
+                a.vertical[t]->scoringIdx.size() == board[t].size())
+              complete = true;
           break;
         }
         case kTaskMinorChord: {
+          auto a = analyzeBoard(columnsOf());
           complete = false;
-          for (size_t t = 0; t < board.size(); ++t) {
-            auto pcs = columnPcs(t);
-            if (pcs.count(0) && pcs.count(3) && pcs.count(7) && !pcs.count(4))
+          for (size_t t = 0; t < board.size(); ++t)
+            if (a.vertical[t] &&
+                a.vertical[t]->type == PatternType::MinorTriad &&
+                a.vertical[t]->rootPc == 0 &&
+                a.vertical[t]->scoringIdx.size() == board[t].size())
               complete = true;
-          }
           break;
         }
         case kTaskMakeRun:
           complete = !analyzeBoard(columnsOf()).horizontal.empty();
           break;
         case kTaskWideChord: {
+          // EXACTLY three crystals, one per color, spread wide: choosing
+          // which three is the puzzle - dumping all five is not.
           complete = false;
           for (size_t t = 0; t < board.size(); ++t) {
+            if (board[t].size() != 3) continue;
             auto pcs = columnPcs(t);
             if (!(pcs.count(0) && pcs.count(4) && pcs.count(7))) continue;
             int lo = 1 << 20, hi = -1;
@@ -1694,6 +1712,7 @@ class App {
       if (!tooSmall()) {
         erase();
         const Lesson& L = pages[page];
+        bool anySpare = false;
         // man-style header.
         std::string pageMark = "CHROMA(1)";
         std::string mid = "Lesson " + std::to_string(page + 1) + " of " +
@@ -1797,6 +1816,7 @@ class App {
               const int dead = static_cast<int>(board[t].size()) -
                                static_cast<int>(v.scoringIdx.size());
               if (dead > 0) label += " ✕" + std::to_string(dead);
+              anySpare = anySpare || dead > 0;
             } else {
               for (const auto& h : glowAnalysis.horizontal)
                 if (h.startColumn <= static_cast<int>(t) &&
@@ -1840,13 +1860,19 @@ class App {
                     std::to_string(lbd.mult) + " = " +
                     std::to_string(lbd.total);
           }
+          whatWhy.clear();
+          whatRect = Rect{};
+          for (const auto& v : analysis.vertical)
+            if (v) whatWhy.push_back(patternExplanation(v->type));
+          for (const auto& h : analysis.horizontal)
+            whatWhy.push_back(patternExplanation(h.type));
           if (!what.empty()) {
+            int wx = std::max(
+                2, (COLS - static_cast<int>(displayWidth(pretty(what)))) / 2);
+            whatRect = {wx, row + 4 + tallest,
+                        static_cast<int>(displayWidth(pretty(what))), 1};
             attron(pairAttr(kPairScoring, A_BOLD));
-            mvaddstr(row + 4 + tallest,
-                     std::max(2, (COLS - static_cast<int>(displayWidth(
-                                             pretty(what)))) /
-                                     2),
-                     pretty(what).c_str());
+            mvaddstr(row + 4 + tallest, wx, pretty(what).c_str());
             attroff(pairAttr(kPairScoring, A_BOLD));
           }
           row += 6 + tallest;
@@ -1892,6 +1918,12 @@ class App {
                                    "to the menu";
           mvaddstr(row++, 7, done.c_str());
           attroff(pairAttr(kPairScoring, A_BOLD));
+        } else if (anySpare) {
+          attron(pairAttr(kPairWarning, A_BOLD));
+          mvaddstr(row++, 7,
+                   "✕ spare crystals score nothing - the puzzle wants a "
+                   "clean set (U takes them back)");
+          attroff(pairAttr(kPairWarning, A_BOLD));
         } else {
           attron(pairAttr(kPairDisabled, A_DIM));
           mvaddstr(row++, 7, "... try it above (S skips)");
@@ -1906,6 +1938,27 @@ class App {
                      {"Next (N)", 'n'},
                      {"Quit lessons (Q)", 'q'}},
                     &buttons, true);
+        // Hovering the recognition line explains every name it shows.
+        if (showWhy && !whatWhy.empty()) {
+          std::vector<std::string> plines;
+          for (const auto& l : whatWhy)
+            for (auto& w2 : wrapText(pretty(l), 66)) plines.push_back(w2);
+          int w = 20;
+          for (const auto& l : plines)
+            w = std::max(w, static_cast<int>(displayWidth(l)));
+          w += 4;
+          int ph = static_cast<int>(plines.size()) + 2;
+          int px = (COLS - w) / 2;
+          int py = std::max(2, LINES - 3 - ph);
+          attron(pairAttr(kPairSelected, A_REVERSE));
+          for (int i = 0; i < ph; ++i)
+            mvaddstr(py + i, px, fit(" ", w).c_str());
+          mvaddstr(py, px, fit(" WHY THESE NAMES", w).c_str());
+          for (size_t i = 0; i < plines.size(); ++i)
+            mvaddstr(py + 1 + static_cast<int>(i), px,
+                     fit("  " + plines[i], w).c_str());
+          attroff(pairAttr(kPairSelected, A_REVERSE));
+        }
         wnoutrefresh(stdscr);
         doupdate();
       }
@@ -1914,7 +1967,10 @@ class App {
       if (ch == KEY_MOUSE) {
         MEVENT ev;
         if (getmouse(&ev) != OK) continue;
-        if (!(ev.bstate & (BUTTON1_PRESSED | BUTTON1_CLICKED))) continue;
+        if (!(ev.bstate & (BUTTON1_PRESSED | BUTTON1_CLICKED))) {
+          showWhy = whatRect.contains(ev.x, ev.y) && !whatWhy.empty();
+          continue;
+        }
         ch = 0;
         for (const auto& b : buttons)
           if (b.r.contains(ev.x, ev.y)) ch = b.key;
@@ -3381,6 +3437,15 @@ class App {
                           " PTS, " +
                           std::to_string(patternMultAtLevel(v.type, level)) +
                           " Mult.");
+          // Every name on screen explains itself on hover.
+          lines.push_back(patternExplanation(v.type));
+          if (isChordPattern(v.type))
+            lines.push_back("Recipe: " + colorRecipe(v.type, v.rootPc));
+          const int dead = static_cast<int>(lastMerged_[t].size()) -
+                           static_cast<int>(v.scoringIdx.size());
+          if (dead > 0)
+            lines.push_back(std::to_string(dead) +
+                            " spare crystal(s) here score nothing.");
         } else if (t >= 0 && !lastMerged_[t].empty()) {
           lines.push_back("Crystals here feed the crest line only.");
         } else {
@@ -3621,10 +3686,30 @@ class App {
                     chordQuality(map[i2].type))
               ++done;
           }
+          int firstOpen = -1;
+          for (size_t i2 = 0; i2 < map.size(); ++i2) {
+            const int col2 = static_cast<int>(i2) * sub;
+            const bool ok =
+                col2 < static_cast<int>(fullA.vertical.size()) &&
+                fullA.vertical[col2] &&
+                fullA.vertical[col2]->rootPc == map[i2].rootPc &&
+                chordQuality(fullA.vertical[col2]->type) ==
+                    chordQuality(map[i2].type);
+            if (!ok && firstOpen < 0) firstOpen = col2;
+          }
+          // Keep it moving: a finished step hops the cursor to the next
+          // open socket immediately.
+          if (firstOpen >= 0) columnCursor_ = firstOpen;
           if (done == static_cast<int>(map.size()))
             setPopRainbow("◆  O R D E R   C O M P L E T E  ◆");
         }
       }
+      const bool wasGreen =
+          tutorialNeedsCard(game_->blind.hand[handIdx]) ||
+          std::find(assistHint_.progressionCards.begin(),
+                    assistHint_.progressionCards.end(), handIdx) !=
+              assistHint_.progressionCards.end();
+      if (wasGreen) hopToNextGreen(handIdx);
     }
 
     // Hear what you just built: the whole beat when it holds a chord, the
@@ -3637,6 +3722,32 @@ class App {
       audio_.play(AudioEngine::synthesizeStack(midis, 0.6));
     } else {
       playNoteSound(game_->blind.hand[handIdx].midi());
+    }
+  }
+
+  // Flow: hop the hand cursor to the next stageable green crystal, so
+  // Space-Space-Space walks a whole recipe without arrowing around.
+  void hopToNextGreen(int from) {
+    auto isGreen = [&](int i) {
+      const NoteCard& c = game_->blind.hand[i];
+      if (tutorialNeedsCard(c)) return true;
+      return std::find(assistHint_.progressionCards.begin(),
+                       assistHint_.progressionCards.end(), i) !=
+             assistHint_.progressionCards.end();
+    };
+    auto order = orderedHandIndices();
+    if (order.empty()) return;
+    auto it = std::find(order.begin(), order.end(), from);
+    size_t start = it == order.end() ? 0 : static_cast<size_t>(it - order.begin());
+    for (size_t k = 1; k <= order.size(); ++k) {
+      int cand = order[(start + k) % order.size()];
+      const NoteCard& c = game_->blind.hand[cand];
+      const int maxUses =
+          c.effect && *c.effect == NoteEffectType::Echo ? 2 : 1;
+      if (isGreen(cand) && stagedCount(cand) < maxUses) {
+        handCursor_ = cand;
+        return;
+      }
     }
   }
 
@@ -4389,6 +4500,9 @@ class App {
         case KEY_RIGHT:
           moveHand(1);
           break;
+        case '\t':
+          hopToNextGreen(handCursor_);
+          break;
         case '-':
         case '_':
           changeTempo(-2);
@@ -4607,7 +4721,12 @@ class App {
             pushLog("The Rack is empty. Place crystals before igniting.");
             break;
           }
-          if (game_->blind.turnsLeft > 0 &&
+          const bool clearlyDone =
+              !game_->blind.songMap.empty() &&
+              orderStepsDone() ==
+                  static_cast<int>(game_->blind.songMap.size()) &&
+              lastProjected_.total >= game_->blind.target;
+          if (game_->blind.turnsLeft > 0 && !clearlyDone &&
               !confirm("Ignite now? " +
                        std::to_string(game_->blind.turnsLeft) +
                        " unused Turn(s) pay $1 each."))
@@ -4800,6 +4919,7 @@ class App {
     audio_.play(AudioEngine::synthesizeAudition(aud.targetMidi));
     std::vector<ButtonHit> buttons;
     std::vector<Rect> choiceRects;
+    int chosen = -1;  // audition the candidates before locking one in
     while (true) {
       if (!tooSmall()) {
         erase();
@@ -4814,30 +4934,28 @@ class App {
                    ref.c_str());
         }
         attroff(A_BOLD);
-        mvaddstr(row + 2, (COLS - 56) / 2,
-                 tutorial_ ? "This is a bonus: replay, guess, then learn "
-                             "the answer."
-                           : "You hear the tuning crystal, a pause, then a "
-                             "mystery crystal.");
-        mvaddstr(row + 3, (COLS - 56) / 2,
-                 tutorial_ ? "Correct answers add that crystal to your Deck "
-                             "for good."
-                           : "Name the mystery crystal to add it to your "
-                             "Deck for good.");
+        mvaddstr(row + 2, (COLS - 62) / 2,
+                 "The mystery crystal is ONE of these four. Hear each "
+                 "candidate (1-4),");
+        mvaddstr(row + 3, (COLS - 62) / 2,
+                 "replay the mystery (P) to compare, then lock your answer "
+                 "in (Enter).");
         choiceRects.clear();
         for (int i = 0; i < 4; ++i) {
           int y = row + 5 + i;
-          int x = (COLS - 16) / 2;
+          int x = (COLS - 24) / 2;
           std::string line = std::to_string(i + 1) + ")  " +
+                             crystalShort(aud.choiceMidis[i]) + "  " +
                              crystalName(aud.choiceMidis[i]);
           bool isCorrect = i == aud.correctIndex;
           int attr = aud.answered && isCorrect
                          ? pairAttr(kPairScoring, A_BOLD)
-                         : colorAttrForMidi(aud.choiceMidis[i]);
+                         : colorAttrForMidi(aud.choiceMidis[i]) |
+                               (i == chosen ? A_REVERSE : 0);
           attron(attr);
-          mvaddstr(y, x, fit(line, 16).c_str());
+          mvaddstr(y, x, fit(line, 24).c_str());
           attroff(attr);
-          choiceRects.push_back({x, y, 16, 1});
+          choiceRects.push_back({x, y, 24, 1});
         }
         buttons.clear();
         if (aud.answered) {
@@ -4860,10 +4978,14 @@ class App {
           drawButtons(LINES - 1, {{"Continue", '\n'}}, &buttons, true);
         } else {
           char label[48];
-          std::snprintf(label, sizeof(label), "Replay (%d left) (P)",
+          std::snprintf(label, sizeof(label), "Mystery again (%d) (P)",
                         aud.replaysLeft);
-          drawButtons(LINES - 1, {{label, 'p'}}, &buttons, true,
-                      "click a crystal or press 1-4");
+          drawButtons(LINES - 1,
+                      {{label, 'p'},
+                       {"Full compare (R)", 'r'},
+                       {"Lock in (Enter)", '\n'}},
+                      &buttons, true,
+                      "1-4 hears a candidate · same again locks it in");
         }
         wnoutrefresh(stdscr);
         doupdate();
@@ -4874,11 +4996,28 @@ class App {
       if (ch == -2 && clicked >= 0) ch = '1' + clicked;
       if (!aud.answered) {
         if (ch >= '1' && ch <= '4') {
-          game_->answerAudition(ch - '1');
+          const int pick = ch - '1';
+          if (pick == chosen) {
+            // Same candidate twice = lock it in.
+            game_->answerAudition(pick);
+            if (aud.correct)
+              audio_.play(
+                  AudioEngine::synthesizeStack({aud.targetMidi}, 0.5));
+          } else {
+            // Audition the candidate: hear it, compare, decide.
+            chosen = pick;
+            audio_.play(AudioEngine::synthesizeStack(
+                {aud.choiceMidis[pick]}, 0.6));
+          }
+        } else if ((ch == '\n' || ch == '\r' || ch == KEY_ENTER) &&
+                   chosen >= 0) {
+          game_->answerAudition(chosen);
           if (aud.correct)
             audio_.play(AudioEngine::synthesizeStack({aud.targetMidi}, 0.5));
         } else if ((ch == 'p' || ch == 'P') && aud.replaysLeft > 0) {
           aud.replaysLeft -= 1;
+          audio_.play(AudioEngine::synthesizeStack({aud.targetMidi}, 0.8));
+        } else if (ch == 'r' || ch == 'R') {
           audio_.play(AudioEngine::synthesizeAudition(aud.targetMidi));
         }
       } else if (ch == '\n' || ch == '\r' || ch == KEY_ENTER) {

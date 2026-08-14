@@ -128,14 +128,15 @@ starts with an empty Rack, a tray of 8 Crystals, 4 Turns, 3 Discards, and a
 freshly shuffled copy of your Deck. The Rack is ignited and scored **once**;
 reach the target or the run ends.
 
-**You start tiny: one full octave** — every Color exactly once, all one
-size. Every recipe is buildable from turn one, but Twins, Mirrors, and span
-pay are literally impossible until the deck grows: Calibrations add crystals
-of other sizes, and the Shop sells exact ones. Deck growth is the early
-game.
+**You start small but sufficient: 20 crystals** — a full Mid octave, a
+second Big copy of the seven rainbow naturals, and one Huge Red keystone.
+That exact shape is the *minimum* that can build every dealt Order (they
+need Red up to three times and other naturals twice), while Twins, most
+Mirrors, and the biggest spans stay locked behind deck growth via
+Calibrations and the Shop.
 
 The target curve is learn → play → scale, and the Order alone is a floor,
-never the win: Ante 1 asks 40/90/240 (one perfect Bright Trio *exactly*
+never the win: Ante 1 asks 40/90/175 (one perfect Bright Trio *exactly*
 clears the first Small; after that the Order falls short and something of
 your own must fill the gap), Ante 2 asks 160/240/360, Ante 3 asks
 **400/600/900** — numbers a plain Order can't reach. The late game runs on the systems that scale without limit:
@@ -149,7 +150,7 @@ those builds could keep answering.
 **one socket, one blend** (target 40) — stack a recipe, watch it glow,
 ignite. The Big Blind adds sequence: two sockets, a two-step Order (target
 90 — two trios pay 80, so one must grow). The Boss opens the full four-step
-Order on four sockets (target 240). From Ante 2 on, every Blind uses the
+Order on four sockets (target 175). From Ante 2 on, every Blind uses the
 full Rack.
 
 The Blind screen answers three questions, top to bottom: the **ORDER line**

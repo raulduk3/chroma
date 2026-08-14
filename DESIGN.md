@@ -8,7 +8,7 @@ rings high. Blends are chords; Orders are progressions. Touching colors
 smear, spaced colors ring, and blend hue is paint-like while vividness uses
 the true interval consonance behind the disguise.
 
-The run targets are learn 40/90/240, play 160/240/360, then scale
+The run targets are learn 40/90/175, play 160/240/360, then scale
 400/600/900. An Order is the floor, never the win. Ante 1 Small is exactly
 (15+5)x2 = 40; the later targets require a run build beyond the Order.
 Guided-ante tuning is exact: its Orders yield 40/80/160. Re-derive those
