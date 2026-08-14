@@ -7,6 +7,8 @@ DISGUISE IS THE PRODUCT — read Invariants before touching any string.
 ## Build & verify
 cmake -S . -B build && cmake --build build # binary: build/chroma
 ctest --test-dir build --output-on-failure # must stay green
+Windows Terminal: powershell -ExecutionPolicy Bypass -File .\scripts\bootstrap-windows.ps1 -Build
+then .\scripts\run-windows.ps1 --mute --seed 7
 Headless smoke (no real terminal needed):
  tmux new-session -d -s c -x 110 -y 32 'env LC_ALL=en_US.UTF-8 TERM=xterm-256color ./build/chroma --mute --seed 7'
  tmux send-keys -t c Down Enter; sleep 1; tmux capture-pane -t c -p; tmux kill-server
@@ -47,6 +49,10 @@ goes in tui. If a change needs both, core first, tests, then tui.
 ## Workflow
 - Branch: feat/<slug> | fix/<slug> | tune/<slug>. Squash-merge to main,
  delete branch. main is always playable.
+- VERSION GATE (top policy): every accepted commit advances VERSION. Features
+  advance MINOR; fixes, tuning, docs, and build changes advance PATCH. Update
+  the matching CHANGELOG heading; tag each playable main commit vX.Y.Z. Keep
+  branch work amendable until its one versioned squash commit is ready.
 - Definition of done: build clean · ctest green · tmux smoke of the screen
  you touched · one CHANGELOG line under Unreleased · no disguise leaks ·
  invariant changes mirrored here and in DESIGN.md.

@@ -1,5 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
-project(chroma CXX)
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" CHROMA_VERSION)
+string(STRIP "${CHROMA_VERSION}" CHROMA_VERSION)
+project(chroma VERSION ${CHROMA_VERSION} LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -54,6 +56,9 @@ if(APPLE)
     "-framework AudioToolbox"
     "-framework AudioUnit"
   )
+elseif(WIN32)
+  # miniaudio runtime-links its native Windows backends; MSYS2's ncursesw
+  # supplies the terminal runtime. No extra system libraries are needed.
 else()
   find_package(Threads REQUIRED)
   target_link_libraries(chroma PRIVATE Threads::Threads ${CMAKE_DL_LIBS} m)

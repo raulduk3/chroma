@@ -75,8 +75,8 @@ was right.
 - CMake 3.16+
 - ncurses with wide-character support (`ncursesw`) — the build prefers
   Homebrew's ncursesw on macOS automatically
-- macOS or Linux. A 256-color terminal is strongly recommended: crystals
-  render in their actual hues.
+- macOS, Linux, or native Windows through MSYS2 UCRT64. A 256-color terminal
+  is strongly recommended: crystals render in their actual hues.
 
 miniaudio is vendored in `third_party/` (public domain / MIT-0).
 
@@ -86,6 +86,24 @@ miniaudio is vendored in `third_party/` (public domain / MIT-0).
 cmake -S . -B build
 cmake --build build
 ```
+
+### Windows Terminal (native)
+
+Use [Windows Terminal](https://aka.ms/terminal) with the MSYS2 UCRT64 toolchain.
+The bootstrap installs the compiler, CMake, Ninja, and `ncursesw` through
+`winget`; if `winget` is unavailable, install [MSYS2](https://www.msys2.org/)
+first. [Git for Windows](https://git-scm.com/download/win) is only needed to
+clone the repository.
+
+Open Windows Terminal PowerShell in the repository and run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\bootstrap-windows.ps1 -Build
+.\scripts\run-windows.ps1 --mute --seed 7
+```
+
+The launcher supplies MSYS2's DLL path, UTF-8 locale, and `xterm-256color`.
+Keep the terminal at least 100x30; Cascadia Mono is a good default font.
 
 ## Run
 
@@ -219,6 +237,10 @@ clashes, and follow progressions — without ever seeing a note name.
 
 See [CLAUDE.md](CLAUDE.md) for the agent contract. Use short-lived
 `feat/<slug>`, `fix/<slug>`, and `tune/<slug>` branches.
+
+Every accepted commit advances [VERSION](VERSION): features advance MINOR;
+fixes, tuning, docs, and build changes advance PATCH. The matching version
+must be recorded in CHANGELOG.md and a playable main commit is tagged `vX.Y.Z`.
 
 Private repo — do not publish.
 
