@@ -498,7 +498,7 @@ class App {
 
  private:
   enum class BlindOutcome { Cleared, Failed, ToMenu, QuitApp };
-  enum class Hover { None, Card, Note, Inst, Column, Word, Score };
+  enum class Hover { None, Card, Note, Inst, Column, Word, Score, Term };
 
   AppOptions opts_;
   std::uint64_t baseSeed_ = 0;
@@ -525,6 +525,10 @@ class App {
   static constexpr int kMaxBpm = 110;
   int hintLevel_ = 0;  // progressive hint disclosure; resets when the hand changes
   std::vector<Placement> staged_;
+  // Mouse multi-select: clicked cards "raise" (◉); a drag of any raised
+  // card moves the whole set, and Discard acts on it. Hand indices - must
+  // be cleared whenever the hand mutates.
+  std::set<int> raised_;
   std::deque<std::string> log_;
   bool showLog_ = false;  // full history is opt-in; one notice line otherwise
   std::string tip_;             // always-on contextual coaching line
@@ -754,7 +758,11 @@ class App {
   // Hover and drag state (mouse).
   Hover hover_ = Hover::None;
   int hoverPc_ = -1;                 // Hover::Word: which Color
+  std::string hoverTermKey_;         // Hover::Term: which jargon word
   ScoreBreakdown lastProjected_;     // Hover::Score: the itemized why
+  // Every piece of jargon on screen registers here: hovering ANY term a
+  // brand-new player might not know opens a plain-speech explainer.
+  std::vector<std::pair<Rect, std::string>> termHits_;
   // Every Color word drawn as UI (Order line, recipe chips, draw widget)
   // registers a hit region here, so hovering ANY color name teaches it.
   std::vector<std::pair<Rect, int>> colorWordHits_;
@@ -902,6 +910,7 @@ class App {
     columnCursor_ = 0;
     hintLevel_ = 0;
     staged_.clear();
+    raised_.clear();
     dragCard_ = -1;
     dragMoved_ = false;
     hover_ = Hover::None;
@@ -2604,6 +2613,7 @@ class App {
     attron(pairAttr(kPairDisabled, A_DIM));
     mvaddstr(row, x, prefix.c_str());
     attroff(pairAttr(kPairDisabled, A_DIM));
+    termHits_.push_back({{x, row, 5, 1}, "order"});
     x += static_cast<int>(prefix.size());
     for (size_t i = 0; i < segs.size(); ++i) {
       const Seg& s = segs[i];
@@ -2666,6 +2676,8 @@ class App {
     attron(pairAttr(kPairDisabled, A_DIM));
     mvaddstr(row, x, prefix.c_str());
     attroff(pairAttr(kPairDisabled, A_DIM));
+    termHits_.push_back(
+        {{x, row, static_cast<int>(displayWidth(prefix)), 1}, "chips"});
     x += static_cast<int>(displayWidth(prefix));
     for (size_t i = 0; i < chips.size(); ++i) {
       const std::string name = colorName(chips[i].pc);
@@ -2698,14 +2710,44 @@ class App {
     return true;
   }
 
+  void drawBlindHeader() {
+    const auto& run = game_->run;
+    const auto& blind = game_->blind;
+    attron(pairAttr(kPairHeader, A_REVERSE));
+    mvaddstr(0, 0, fit(" ", COLS).c_str());
+    int x = 1;
+    auto seg = [&](const std::string& text, const char* term) {
+      mvaddstr(0, x, text.c_str());
+      if (term)
+        termHits_.push_back(
+            {{x, 0, static_cast<int>(displayWidth(text)), 1}, term});
+      x += static_cast<int>(displayWidth(text));
+    };
+    seg("◆ " + std::string(kGameTitle), nullptr);
+    seg(" │ ", nullptr);
+    seg("ANTE " + std::to_string(run.ante) + "/" +
+            std::to_string(kAnteCount),
+        "ante");
+    seg(" │ ", nullptr);
+    seg(blindName(blind.type), "blind");
+    seg(" │ ", nullptr);
+    seg("TARGET " + std::to_string(blind.target), "target");
+    seg(" │ ", nullptr);
+    seg("$" + std::to_string(run.money), "money");
+    if (audio_.muted()) seg(" │ MUTED", nullptr);
+    if (audioFailed_) seg(" (no audio device)", nullptr);
+    attroff(pairAttr(kPairHeader, A_REVERSE));
+  }
+
   void drawBlindScreen() {
     erase();
     handRects_.clear();
     instHits_.clear();
     colorWordHits_.clear();
+    termHits_.clear();
     const auto& run = game_->run;
     const auto& blind = game_->blind;
-    drawHeaderBar(headerText());
+    drawBlindHeader();
 
     // Live analysis of committed + staged notes (cached for hover panels).
     lastMerged_ = game_->boardColumns(staged_);
@@ -2736,27 +2778,42 @@ class App {
     // Extra breathing room on taller terminals.
     const int pad = std::max(0, (LINES - kMinRows) / 6);
 
-    // Info line, centered; the boss rule keeps the right edge.
+    // Info line, centered and piecewise: every term is hoverable.
     {
-      char info[160];
-      std::string sockets;
-      if (static_cast<int>(blind.board.size()) != 4)
-        sockets = "  ·  " + std::to_string(blind.board.size()) +
-                  (blind.board.size() == 1 ? " socket" : " sockets");
-      std::snprintf(info, sizeof(info), "TURNS %d/%d  ·  DISCARDS %d/%d%s",
-                    blind.turnsLeft, kTurnsPerBlind, blind.discardsLeft,
-                    kDiscardsPerBlind, sockets.c_str());
-      mvaddstr(1,
-               std::max(2, (COLS - static_cast<int>(std::string(info).size())) / 2),
-               info);
+      std::string turnsTxt = "TURNS " + std::to_string(blind.turnsLeft) +
+                             "/" + std::to_string(kTurnsPerBlind);
+      std::string discTxt = "DISCARDS " +
+                            std::to_string(blind.discardsLeft) + "/" +
+                            std::to_string(kDiscardsPerBlind);
+      std::string sockTxt =
+          std::to_string(blind.board.size()) +
+          (blind.board.size() == 1 ? " socket" : " sockets");
+      int total = static_cast<int>(turnsTxt.size() + 5 + discTxt.size() +
+                                   5 + sockTxt.size());
+      int x = std::max(2, (COLS - total) / 2);
+      auto seg = [&](const std::string& text, const char* term) {
+        mvaddstr(1, x, text.c_str());
+        if (term)
+          termHits_.push_back(
+              {{x, 1, static_cast<int>(displayWidth(text)), 1}, term});
+        x += static_cast<int>(displayWidth(text));
+      };
+      seg(turnsTxt, "turns");
+      seg("  ·  ", nullptr);
+      seg(discTxt, "discards");
+      seg("  ·  ", nullptr);
+      seg(sockTxt, "sockets");
       if (blind.bossRule != BossRuleType::None) {
         std::string rule = std::string("RULE: ") +
                            bossRuleDefinition(blind.bossRule).name;
         if (blind.bossRule == BossRuleType::TheMute)
           rule += " (" + colorName(blind.mutedPc) + " voided)";
+        int rx = COLS - static_cast<int>(rule.size()) - 2;
         attron(pairAttr(kPairWarning, A_BOLD));
-        mvaddstr(1, COLS - static_cast<int>(rule.size()) - 2, rule.c_str());
+        mvaddstr(1, rx, rule.c_str());
         attroff(pairAttr(kPairWarning, A_BOLD));
+        termHits_.push_back(
+            {{rx, 1, static_cast<int>(rule.size()), 1}, "bossrule"});
       }
     }
 
@@ -2822,6 +2879,9 @@ class App {
       attron(A_BOLD);
       mvaddstr(boardTop, wx, drawHeadTxt.c_str());
       attroff(A_BOLD);
+      termHits_.push_back(
+          {{wx, boardTop, static_cast<int>(drawHeadTxt.size()) + 10, 1},
+           "draw"});
       attron(pairAttr(kPairDisabled, A_DIM));
       mvaddstr(boardTop, wx + static_cast<int>(drawHeadTxt.size()) + 1,
                ("· deck " + std::to_string(game_->run.deck.size())).c_str());
@@ -2892,6 +2952,9 @@ class App {
       attron(A_BOLD);
       mvaddstr(row, hx, head);
       attroff(A_BOLD);
+      termHits_.push_back(
+          {{hx, row, static_cast<int>(std::string(head).size()), 1},
+           "scorehead"});
       ++row;
 
       const int barW = clampInt(COLS / 2, 24, 60);
@@ -2955,6 +3018,8 @@ class App {
       attron(pairAttr(kPairDisabled, A_DIM));
       mvaddstr(row, x, modulesHead.c_str());
       attroff(pairAttr(kPairDisabled, A_DIM));
+      termHits_.push_back(
+          {{x, row, static_cast<int>(modulesHead.size()), 1}, "modules"});
       x += static_cast<int>(modulesHead.size());
       if (run.instruments.empty()) {
         attron(pairAttr(kPairDisabled, A_DIM));
@@ -3097,11 +3162,14 @@ class App {
       // ◆ = keyboard cursor.
       std::string marker;
       int markerAttr = 0;
+      if (raised_.count(i)) marker += "◉ ";
       for (const auto& p : staged_)
         if (p.handIndex == i)
           marker += "▸" + std::to_string(p.column + 1) + " ";
       if (!marker.empty()) {
-        markerAttr = pairAttr(kPairStaged, A_BOLD);
+        markerAttr = raised_.count(i) && staged_.empty()
+                         ? A_BOLD
+                         : pairAttr(kPairStaged, A_BOLD);
       } else if (guided || loopCard) {
         marker = "▲";
         markerAttr = pairAttr(kPairScoring, A_BOLD);
@@ -3155,7 +3223,7 @@ class App {
                    {"Hint (?)", '?'},
                    {"Menu (Q)", 'q'}},
                   &blindButtons_, true,
-                  "A best · H book · W wheel · B gallery · L log · −/+ pace");
+                  "click cards to multi-select · A best · H book · W wheel · B gallery · L log");
     } else {
       drawButtons(LINES - 1,
                   {{"Place", 'p'},
@@ -3273,6 +3341,17 @@ class App {
             }
           }
         }
+        if (raised_.count(hoverCard_))
+          lines.push_back("◉ selected: drag any selected crystal to move "
+                          "the whole group, or Discard (D) swaps them all.");
+        if (stagedCount(hoverCard_) > 0)
+          lines.push_back("▸ staged: sits yellow in its socket until you "
+                          "Place (P) - or take it back.");
+        else if (tutorialNeedsCard(card) ||
+                 std::find(assistHint_.progressionCards.begin(),
+                           assistHint_.progressionCards.end(), hoverCard_) !=
+                     assistHint_.progressionCards.end())
+          lines.push_back("▲ the Order's current blend uses this crystal.");
         lines.push_back("Drag into a socket to place (or Space).");
         lines.push_back("♪ " + noteName(card.midi()));
         break;
@@ -3409,6 +3488,75 @@ class App {
         lines.push_back("♪ the note " + pitchClassName(pc) +
                         " - ring partners are fifths, touching colors "
                         "are semitones");
+        break;
+      }
+      case Hover::Term: {
+        const std::string& k = hoverTermKey_;
+        if (k == "ante") {
+          lines.push_back("ANTE - one round of three Blinds");
+          lines.push_back("Small, then Big, then a Boss. Clear all three "
+                          "Antes and the run is won.");
+        } else if (k == "blind") {
+          lines.push_back("BLIND - one build-and-score challenge");
+          lines.push_back("You get 4 Turns to fill the Rack, then it fires "
+                          "ONCE. Beat the TARGET or the run ends.");
+          lines.push_back("Boss Blinds add one twist rule.");
+        } else if (k == "target") {
+          lines.push_back("TARGET - the score this Blind demands");
+          lines.push_back("The ┃ notch on the score bar marks it. Beat it "
+                          "and you keep going, with pay.");
+        } else if (k == "money") {
+          lines.push_back("$ - money for the Shop between Blinds");
+          lines.push_back("Clears pay $3-5, plus $1 for every unused Turn. "
+                          "Spent on Modules, Charms, and crystals.");
+        } else if (k == "turns") {
+          lines.push_back("TURNS - your chances to Place");
+          lines.push_back("One Turn commits up to 5 staged crystals to the "
+                          "Rack, then the tray refills.");
+          lines.push_back("Unused Turns pay $1 each at Ignite.");
+        } else if (k == "discards") {
+          lines.push_back("DISCARDS - swap crystals you don't want");
+          lines.push_back("Select crystals (click ◉, or stage them), press "
+                          "D: they leave, fresh ones arrive.");
+          lines.push_back("Costs no Turn. Three per Blind.");
+        } else if (k == "sockets") {
+          lines.push_back("SOCKETS - the Rack's slots, fired left to right");
+          lines.push_back("Crystals stacked in one socket fire together as "
+                          "a Blend. Empty sockets are gaps of silence.");
+        } else if (k == "order") {
+          lines.push_back("ORDER - the client's requested Blends, in "
+                          "sequence");
+          lines.push_back("✓ built · ▶ build this now · dim = later.");
+          lines.push_back("Filling the whole Order pays bonus Points and "
+                          "+1 Mult - a booster. Anything strong scores.");
+        } else if (k == "chips") {
+          lines.push_back("The current step's recipe");
+          lines.push_back("bright = in your tray now · ✓ = already in the "
+                          "socket · dim ? = not drawn yet.");
+        } else if (k == "scorehead") {
+          lines.push_back("SCORE = Points × Mult");
+          lines.push_back("BANKED (green) is locked in from placed sockets. "
+                          "STAGED ▸ is what the yellow crystals would add.");
+          lines.push_back("Hover the bar below for every reason why.");
+        } else if (k == "draw") {
+          lines.push_back("DRAW - what is still in the pile");
+          lines.push_back("These colors can appear in future hands. ×0 "
+                          "means already drawn - in your tray, on the Rack, "
+                          "or spent - not missing.");
+          lines.push_back("deck = everything you own; the Shop shows it "
+                          "in full.");
+        } else if (k == "modules") {
+          lines.push_back("MODULES - permanent scoring machines");
+          lines.push_back("Bought in the Shop, 5 slots, active every "
+                          "Blind. Hover each one for its rule.");
+        } else if (k == "bossrule") {
+          lines.push_back("BOSS RULE - this Blind's one twist");
+          if (game_->blind.bossRule != BossRuleType::None)
+            lines.push_back(
+                bossRuleDefinition(game_->blind.bossRule).description);
+          lines.push_back("Every Boss brings a different one. It lasts "
+                          "only this Blind.");
+        }
         break;
       }
       case Hover::Score: {
@@ -3566,6 +3714,12 @@ class App {
       if (r.contains(mx, my)) {
         hover_ = Hover::Word;
         hoverPc_ = pc;
+        return;
+      }
+    for (const auto& [r, key] : termHits_)
+      if (r.contains(mx, my)) {
+        hover_ = Hover::Term;
+        hoverTermKey_ = key;
         return;
       }
     for (size_t t = 0; t < columnRects_.size(); ++t)
@@ -4095,9 +4249,22 @@ class App {
       return 0;
     }
 
-    // Drop a dragged hand card onto a beat.
+    // Click (no drag) on a hand card: raise/lower it in the multi-select.
+    if (card >= 0 && !moved) {
+      if (raised_.count(card)) raised_.erase(card);
+      else raised_.insert(card);
+      return 0;
+    }
+    // Drop a dragged hand card onto a socket - a raised card brings the
+    // whole raised set with it, in tray order.
     if (card >= 0 && moved && colHit >= 0) {
-      stageAt(card, colHit);
+      if (raised_.count(card)) {
+        for (int idx : orderedHandIndices())
+          if (raised_.count(idx)) stageAt(idx, colHit);
+        raised_.clear();
+      } else {
+        stageAt(card, colHit);
+      }
       return 0;
     }
     // Click a staged note (terminals without press events): take it back.
@@ -4661,6 +4828,7 @@ class App {
                       "@" + std::to_string(p.column + 1);
           game_->commitHand(staged_);
           staged_.clear();
+          raised_.clear();
           tipDirty_ = true;
           hintLevel_ = 0;
           handCursor_ = std::min(
@@ -4678,17 +4846,24 @@ class App {
         }
         case 'd':
         case 'D': {
-          if (staged_.empty()) {
-            pushLog("Stage 1-5 crystals first (Space or drag), then Discard "
-                    "replaces them.");
+          if (staged_.empty() && raised_.empty()) {
+            pushLog("Select crystals first: click them (◉), or stage 1-5 "
+                    "with Space - then Discard replaces them.");
             break;
           }
           if (game_->blind.discardsLeft <= 0) {
             pushLog("No Discards left.");
             break;
           }
+          if (raised_.size() > 5) {
+            pushLog("At most 5 crystals per Discard.");
+            break;
+          }
           std::vector<int> unique;
-          for (const auto& p : staged_) unique.push_back(p.handIndex);
+          if (!raised_.empty())
+            unique.assign(raised_.begin(), raised_.end());
+          else
+            for (const auto& p : staged_) unique.push_back(p.handIndex);
           std::sort(unique.begin(), unique.end());
           unique.erase(std::unique(unique.begin(), unique.end()),
                        unique.end());
@@ -4697,6 +4872,7 @@ class App {
             names += crystalShort(game_->blind.hand[i].midi()) + " ";
           game_->performDiscard(unique);
           staged_.clear();
+          raised_.clear();
           tipDirty_ = true;
           hintLevel_ = 0;
           handCursor_ = std::min(

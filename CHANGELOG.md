@@ -1,5 +1,9 @@
 ## Unreleased
 
+## v0.4.0
+- feat: mouse multi-select in the tray — click raises crystals (◉), dragging any raised crystal moves the whole set onto a socket, Discard swaps the whole set; keyboard staging flow unchanged
+- feat: every jargon term on the Blind screen is a hover explainer — ANTE, BLIND, TARGET, $, TURNS, DISCARDS, sockets, ORDER, recipe chips, SCORE/BANKED/STAGED, DRAW, MODULES, and the boss rule each open a plain-speech card; crystal hovers explain whichever marker (◉ ▸ ▲) the card wears
+
 ## v0.3.2
 - fix: DRAW widget header now reads "DRAW n left · deck m" — a ×0 color meant "already drawn", not "not owned", and read as missing sharps
 
